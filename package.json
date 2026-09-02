@@ -1,0 +1,11 @@
+{
+  "name": "functions",
+  "description": "Cloud Functions: gửi thông báo đẩy (FCM push) cho web Quản lý thuê nhà",
+  "engines": { "node": "22" },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^12.1.0",
+    "firebase-functions": "^5.0.0"
+  },
+  "private": true
+}

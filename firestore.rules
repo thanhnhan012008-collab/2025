@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() { return request.auth != null; }
+    function isBootstrapAdmin() {
+      return isSignedIn() && request.auth.token.email in
+        ['thanhnhan012008@gmail.com']; // <- khớp với BOOTSTRAP_ADMIN_EMAILS
+    }
+    function myProfile() {
+      return get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data;
+    }
+    function hasProfile() {
+      return exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid));
+    }
+    function isAdmin() {
+      return isSignedIn() && (isBootstrapAdmin() ||
+        (hasProfile() && myProfile().status == 'approved' && myProfile().isAdmin == true));
+    }
+    function isApproved() {
+      return isSignedIn() && hasProfile() && myProfile().status == 'approved';
+    }
+    function isSelf(uid) { return isSignedIn() && request.auth.uid == uid; }
+
+    match /userProfiles/{uid} {
+      allow read: if isAdmin() || isSelf(uid);
+      allow create: if isSelf(uid) && request.resource.data.status == 'pending'
+                     && request.resource.data.isAdmin == false;
+      allow update: if isAdmin() ||
+                     (isSelf(uid) && resource.data.status == 'pending' &&
+                      request.resource.data.status == 'pending' &&
+                      request.resource.data.isAdmin == false);
+      allow delete: if isAdmin();
+    }
+    match /publicProfiles/{uid} {
+      allow read: if isSignedIn();
+      allow create: if isSelf(uid) && request.resource.data.status == 'pending';
+      allow update: if isAdmin() || (isSelf(uid) && resource.data.status == 'pending');
+      allow delete: if isAdmin();
+    }
+    match /months/{monthId} {
+      allow read: if isApproved();
+      allow write: if isAdmin();
+      match /payments/{uid} {
+        allow read: if isApproved();
+        allow write: if isAdmin() || isSelf(uid);
+      }
+    }
+    match /notifications/{notifId} {
+      allow read: if isApproved();
+      allow write: if isAdmin();
+    }
+    match /chores/{choreId} {
+      allow read: if isApproved();
+      allow create: if isApproved();
+      allow update: if isApproved();
+      allow delete: if isAdmin() || (isApproved() && resource.data.createdBy == request.auth.uid);
+    }
+    match /settings/paymentInfo {
+      allow read: if isApproved();
+      allow write: if isAdmin();
+    }
+    // Dữ liệu tài chính là riêng tư: người dùng chỉ quản lý document của mình.
+    match /financeData/{uid} {
+      allow read, write: if isApproved() && isSelf(uid);
+    }
+  }
+}
